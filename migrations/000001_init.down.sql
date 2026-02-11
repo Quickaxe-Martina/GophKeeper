@@ -1,0 +1,2 @@
+DROP TABLE IF EXISTS data_items;
+DROP TABLE IF EXISTS users;

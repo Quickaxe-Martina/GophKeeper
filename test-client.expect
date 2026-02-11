@@ -1,0 +1,604 @@
+#!/usr/bin/env expect
+
+set COLOR_RESET  "\033\[0m"
+set COLOR_GREEN  "\033\[32m"
+set COLOR_RED    "\033\[31m"
+set COLOR_YELLOW "\033\[33m"
+set COLOR_CYAN   "\033\[36m"
+
+set timeout 5
+set client "./bin/client"
+
+proc log {msg} {
+    puts ""
+    puts "\033\[36m===== $msg =====\033\[0m"
+}
+
+proc pass {step} {
+    puts "\033\[32m$step OK\033\[0m"
+}
+
+proc fail {step msg} {
+    puts "\033\[31m$step FAIL: $msg\033\[0m"
+}
+
+# глобальный ID для существующей записи
+set firstID ""
+
+# ===== Random username/password =====
+set pid [pid]
+set now [clock seconds]
+set username "user_${pid}_${now}"
+set password "pass_${pid}_${now}"
+
+puts "\033\[33mUsing username: $username\033\[0m"
+puts "\033\[33mUsing password: $password\033\[0m"
+
+# ===== Start client =====
+spawn $client
+
+log "START"
+
+expect {
+    "=== GophKeeper ===" {}
+    timeout { fail "start" "no banner"; exit 1 }
+}
+expect {
+    "Commands: register, login, add, list, get, update, delete, sync, exit" {}
+    timeout { fail "start" "no commands line"; exit 1 }
+}
+expect {
+    "> " {}
+    timeout {}
+}
+
+# ---------- SCENARIO 1: register new user ----------
+log "SCENARIO 1: register new user"
+
+send "register\r"
+expect {
+    "Username:" {}
+    timeout { fail "register-1" "no Username prompt" }
+}
+send "$username\r"
+
+expect {
+    "Password:" {}
+    timeout { fail "register-1" "no Password prompt" }
+}
+send "$password\r"
+
+expect {
+    "Registration successful!" {
+        pass "register-1"
+    }
+    "User already exists" {
+        puts "\033\[33mregister-1 WARN: user already exists\033\[0m"
+        pass "register-1-duplicate"
+    }
+    "Registration failed" {
+        fail "register-1" "server returned 'Registration failed'"
+    }
+    timeout {
+        fail "register-1" "no result text"
+    }
+}
+expect {
+    "> " {}
+    timeout {}
+}
+
+# ---------- SCENARIO 2: login wrong password ----------
+log "SCENARIO 2: login wrong password"
+
+send "login\r"
+expect {
+    "Username:" {}
+    timeout { fail "login-wrong" "no Username prompt" }
+}
+send "$username\r"
+expect {
+    "Password:" {}
+    timeout { fail "login-wrong" "no Password prompt" }
+}
+send "WRONG_$password\r"
+
+expect {
+    "Login failed" {
+        pass "login-wrong"
+    }
+    "Login successful!" {
+        fail "login-wrong" "expected failure, got success"
+    }
+    timeout {
+        fail "login-wrong" "no login result"
+    }
+}
+expect {
+    "> " {}
+    timeout {}
+}
+
+# ---------- SCENARIO 3: login correct password ----------
+log "SCENARIO 3: login correct password"
+
+send "login\r"
+expect {
+    "Username:" {}
+    timeout { fail "login-ok" "no Username prompt" }
+}
+send "$username\r"
+expect {
+    "Password:" {}
+    timeout { fail "login-ok" "no Password prompt" }
+}
+send "$password\r"
+
+expect {
+    "Login successful!" {
+        pass "login-ok"
+    }
+    "Login failed" {
+        fail "login-ok" "expected success, got failure"
+    }
+    timeout {
+        fail "login-ok" "no login result"
+    }
+}
+expect {
+    "> " {}
+    timeout {}
+}
+
+# ---------- SCENARIO 4: add credentials ----------
+log "SCENARIO 4: add credentials"
+
+send "add\r"
+expect {
+    "Data type: 1) Credentials 2) Text 3) Binary 4) Card" {}
+    timeout { fail "add-credentials" "no data type prompt" }
+}
+send "1\r"
+
+expect {
+    "Name:" {}
+    timeout { fail "add-credentials" "no Name prompt" }
+}
+send "GitHub Account\r"
+
+expect {
+    "Data (JSON format):" {}
+    timeout { fail "add-credentials" "no Data JSON prompt" }
+}
+send "{\"username\":\"$username\",\"password\":\"$password\"}\r"
+
+expect {
+    "Metadata (optional):" {}
+    timeout { fail "add-credentials" "no Metadata prompt" }
+}
+send "Work GitHub\r"
+
+expect {
+    "Data added successfully!" {
+        pass "add-credentials"
+    }
+    "Failed to add data" {
+        fail "add-credentials" "server returned failure"
+    }
+    timeout {
+        fail "add-credentials" "no result"
+    }
+}
+expect {
+    "> " {}
+    timeout {}
+}
+
+# ---------- SCENARIO 5: add text ----------
+log "SCENARIO 5: add text note"
+
+send "add\r"
+expect {
+    "Data type: 1) Credentials 2) Text 3) Binary 4) Card" {}
+    timeout { fail "add-text" "no data type prompt" }
+}
+send "2\r"
+
+expect {
+    "Name:" {}
+    timeout { fail "add-text" "no Name prompt" }
+}
+send "Secret Note\r"
+
+expect {
+    "Data (JSON format):" {}
+    timeout { fail "add-text" "no Data JSON prompt" }
+}
+send "{\"content\":\"My secret note for $username\"}\r"
+
+expect {
+    "Metadata (optional):" {}
+    timeout { fail "add-text" "no Metadata prompt" }
+}
+send "Personal note\r"
+
+expect {
+    "Data added successfully!" {
+        pass "add-text"
+    }
+    "Failed to add data" {
+        fail "add-text" "server returned failure"
+    }
+    timeout {
+        fail "add-text" "no result"
+    }
+}
+expect {
+    "> " {}
+    timeout {}
+}
+
+# ---------- SCENARIO 6: add card ----------
+log "SCENARIO 6: add card"
+
+send "add\r"
+expect {
+    "Data type: 1) Credentials 2) Text 3) Binary 4) Card" {}
+    timeout { fail "add-card" "no data type prompt" }
+}
+send "4\r"
+
+expect {
+    "Name:" {}
+    timeout { fail "add-card" "no Name prompt" }
+}
+send "Visa Card\r"
+
+expect {
+    "Data (JSON format):" {}
+    timeout { fail "add-card" "no Data JSON prompt" }
+}
+send "{\"number\":\"4111111111111111\",\"cvv\":\"123\",\"expiry\":\"12/25\",\"holder\":\"$username\"}\r"
+
+expect {
+    "Metadata (optional):" {}
+    timeout { fail "add-card" "no Metadata prompt" }
+}
+send "Main card\r"
+
+expect {
+    "Data added successfully!" {
+        pass "add-card"
+    }
+    "Failed to add data" {
+        fail "add-card" "server returned failure"
+    }
+    timeout {
+        fail "add-card" "no result"
+    }
+}
+expect {
+    "> " {}
+    timeout {}
+}
+
+# ---------- SCENARIO 7: add invalid JSON ----------
+log "SCENARIO 7: add invalid JSON"
+
+send "add\r"
+expect {
+    "Data type: 1) Credentials 2) Text 3) Binary 4) Card" {}
+    timeout { fail "add-invalid-json" "no data type prompt" }
+}
+send "1\r"
+
+expect {
+    "Name:" {}
+    timeout { fail "add-invalid-json" "no Name prompt" }
+}
+send "Broken JSON\r"
+
+expect {
+    "Data (JSON format):" {}
+    timeout { fail "add-invalid-json" "no Data JSON prompt" }
+}
+send "{invalid-json}\r"
+
+expect {
+    "Invalid JSON" {
+        pass "add-invalid-json"
+    }
+    "Failed to add data" {
+        pass "add-invalid-json"
+    }
+    timeout {
+        fail "add-invalid-json" "no error message"
+    }
+}
+expect {
+    "> " {}
+    timeout {}
+}
+
+# ---------- SCENARIO 8: list + extract ID ----------
+log "SCENARIO 8: list data and extract first ID"
+
+send "list\r"
+
+# Считаем несколько строк вывода, пока не увидим "Your data:" и минимум одну строку "ID:"
+set listOutput ""
+set seenData 0
+set attempts 0
+
+while {$attempts < 20} {
+    incr attempts
+    expect {
+        -re {Your data:} {
+            append listOutput $expect_out(0,string)\n
+            set seenData 1
+        }
+        -re {ID: ([0-9a-fA-F\-]+)} {
+            append listOutput $expect_out(0,string)\n
+            if {$firstID eq ""} {
+                set firstID $expect_out(1,string)
+            }
+        }
+        "> " {
+            break
+        }
+        timeout {
+            break
+        }
+    }
+}
+
+if {$firstID ne ""} {
+    puts "\033\[33mExtracted first ID: $firstID\033\[0m"
+    pass "list-extract-id"
+} else {
+    fail "list-extract-id" "could not extract ID from output"
+}
+
+# ---------- SCENARIO 9: get invalid ID ----------
+log "SCENARIO 9: get invalid ID"
+
+send "get\r"
+expect {
+    "Data ID:" {}
+    timeout { fail "get-invalid" "no Data ID prompt" }
+}
+send "non-existing-id\r"
+
+expect {
+    "Failed to get data" {
+        pass "get-invalid"
+    }
+    timeout {
+        fail "get-invalid" "no error for bad id"
+    }
+}
+expect {
+    "> " {}
+    timeout {}
+}
+
+# ---------- SCENARIO 10: get existing ID ----------
+if {$firstID ne ""} {
+    log "SCENARIO 10: get existing ID"
+
+    send "get\r"
+    expect {
+        "Data ID:" {}
+        timeout { fail "get-existing" "no Data ID prompt" }
+    }
+    send "$firstID\r"
+
+    expect {
+        "ID: $firstID" {
+            pass "get-existing"
+        }
+        "Failed to get data" {
+            fail "get-existing" "server failed to return existing item"
+        }
+        timeout {
+            fail "get-existing" "no response for existing id"
+        }
+    }
+    expect {
+        "> " {}
+        timeout {}
+    }
+}
+
+# ---------- SCENARIO 11: update invalid ID ----------
+log "SCENARIO 11: update invalid ID"
+
+send "update\r"
+expect {
+    "Data ID:" {}
+    timeout { fail "update-invalid" "no Data ID prompt" }
+}
+send "non-existing-id\r"
+
+expect {
+    "New name (leave empty to skip):" {}
+    timeout { fail "update-invalid" "no New name prompt" }
+}
+send "Updated Name\r"
+
+expect {
+    "New data JSON (leave empty to skip):" {}
+    timeout { fail "update-invalid" "no New data JSON prompt" }
+}
+send "{\"field\":\"value\"}\r"
+
+expect {
+    "New metadata (leave empty to skip):" {}
+    timeout { fail "update-invalid" "no New metadata prompt" }
+}
+send "Updated meta\r"
+
+expect {
+    "Failed to update data" {
+        pass "update-invalid"
+    }
+    timeout {
+        fail "update-invalid" "no error for bad id"
+    }
+}
+expect {
+    "> " {}
+    timeout {}
+}
+
+# ---------- SCENARIO 12: update existing ID ----------
+if {$firstID ne ""} {
+    log "SCENARIO 12: update existing ID"
+
+    send "update\r"
+    expect {
+        "Data ID:" {}
+        timeout { fail "update-existing" "no Data ID prompt" }
+    }
+    send "$firstID\r"
+
+    expect {
+        "New name (leave empty to skip):" {}
+        timeout { fail "update-existing" "no New name prompt" }
+    }
+    send "Updated Name for $username\r"
+
+    expect {
+        "New data JSON (leave empty to skip):" {}
+        timeout { fail "update-existing" "no New data JSON prompt" }
+    }
+    send "{\"updated\":true}\r"
+
+    expect {
+        "New metadata (leave empty to skip):" {}
+        timeout { fail "update-existing" "no New metadata prompt" }
+    }
+    send "Updated meta\r"
+
+    expect {
+        "Data updated successfully!" {
+            pass "update-existing"
+        }
+        "Failed to update data" {
+            fail "update-existing" "server failed to update existing item"
+        }
+        timeout {
+            fail "update-existing" "no response for existing id"
+        }
+    }
+    expect {
+        "> " {}
+        timeout {}
+    }
+}
+
+# ---------- SCENARIO 13: delete invalid ID ----------
+log "SCENARIO 13: delete invalid ID"
+
+send "delete\r"
+expect {
+    "Data ID:" {}
+    timeout { fail "delete-invalid" "no Data ID prompt" }
+}
+send "non-existing-id\r"
+
+expect {
+    "Failed to delete data" {
+        pass "delete-invalid"
+    }
+    timeout {
+        fail "delete-invalid" "no error for bad id"
+    }
+}
+expect {
+    "> " {}
+    timeout {}
+}
+
+# ---------- SCENARIO 14: delete existing ID ----------
+if {$firstID ne ""} {
+    log "SCENARIO 14: delete existing ID"
+
+    send "delete\r"
+    expect {
+        "Data ID:" {}
+        timeout { fail "delete-existing" "no Data ID prompt" }
+    }
+    send "$firstID\r"
+
+    expect {
+        "Data deleted successfully!" {
+            pass "delete-existing"
+        }
+        "Failed to delete data" {
+            fail "delete-existing" "server failed to delete existing item"
+        }
+        timeout {
+            fail "delete-existing" "no response for existing id"
+        }
+    }
+    expect {
+        "> " {}
+        timeout {}
+    }
+}
+
+# ---------- SCENARIO 15: sync ----------
+log "SCENARIO 15: sync"
+
+send "sync\r"
+
+expect {
+    "Sync completed successfully!" {
+        pass "sync"
+    }
+    "Sync failed" {
+        fail "sync" "sync failed"
+    }
+    timeout {
+        fail "sync" "no sync result"
+    }
+}
+expect {
+    "> " {}
+    timeout {}
+}
+
+# ---------- SCENARIO 16: unknown command ----------
+log "SCENARIO 16: unknown command"
+
+send "foobar\r"
+
+expect {
+    "Unknown command" {
+        pass "unknown-cmd"
+    }
+    timeout {
+        fail "unknown-cmd" "no 'Unknown command'"
+    }
+}
+expect {
+    "> " {}
+    timeout {}
+}
+
+# ---------- SCENARIO 17: exit ----------
+log "SCENARIO 17: exit"
+
+send "exit\r"
+
+expect {
+    "Goodbye!" {
+        pass "exit"
+    }
+    timeout {
+        fail "exit" "no Goodbye!"
+    }
+}
+
+expect eof
